@@ -3,74 +3,138 @@ title: Quickstart
 description: Get SEOCHO up and running in 5 minutes.
 source_repo: tteon/seocho
 source_path: QUICKSTART.md
-source_commit: c28cbb0f54f42cc7e700466aa1afac4c9d169e25
+source_commit: d76f3b941f6cabf0d34ec485612427eaded83a76
 ---
 
 > *Source mirrored from `seocho/QUICKSTART.md`*
 
 
-This is the shortest path to a working ontology-aligned graph memory.
+Start with the generated company project. You can verify the local setup
+before configuring any live service. From a source checkout, try the
+[offline memory example](https://github.com/tteon/seocho/blob/main/examples/agent_memory/receipt.py)
+with `uv run --locked --python 3.12 python examples/agent_memory/receipt.py`.
+It shows how an application can withhold an answer until a correction reaches
+the graph. The example uses fixed input and requires no service.
 
-You will:
-
-1. define a tiny ontology
-2. add one sentence
-3. ask a question against the graph memory
+For a reviewed definition and a correction, run
+`uv run --locked --python 3.12 python -m examples.agent_memory.ontology_demo`.
+The [client example](https://github.com/tteon/seocho/blob/main/docs/AGENT_MEMORY.md#using-the-client) uses the same
+schema with `add(fact=...)` and `ask(evidence=...)`.
 
 ## 1. Install
 
 ```bash
+uv venv --python 3.12
+source .venv/bin/activate
 uv pip install "seocho[local]"
 ```
 
-`seocho[local]` includes the local SDK engine, agent dependencies, and the
-embedded LadybugDB graph path. You do not need to run a server for this first
-example.
+From a source checkout, you can instead run `uv sync --locked --extra dev`
+and activate `.venv`. Use the installed `seocho` command for the steps below.
 
-Set your provider key. SEOCHO recommends MARA:
+## 2. Create And Run A Project
+
+### Inspect the sample offline
 
 ```bash
-export MARA_API_KEY=...
+seocho new hello-seocho
+cd hello-seocho
+MARA_API_KEY=offline-example seocho run --dry-run
 ```
 
-Prefer OpenAI/DeepSeek/Kimi? Export that provider's key and swap the `llm=`
-string below (`"openai/gpt-4o"`, `"deepseek/deepseek-chat"`, `"kimi/kimi-k2.5"`).
+The default preset checks for a nonempty environment variable. This example
+sets a placeholder for the dry run only. No API call or graph write occurs.
+Check the preflight summary against the generated files.
 
-## 2. Run The Smallest Example
+| File | What to check |
+|---|---|
+| `docs/acme.md` | Jane Park is the CEO of Acme Corp. This is one of three source notes. |
+| `schema.yaml` | `CEO_OF` points from Person to Company. There are four node types and five relationships. |
+| `seocho.run.yaml` | The first of three questions asks who leads Acme. The expected answer is Jane Park. |
+
+### Connect a test database and provider
+
+Use a disposable DozerDB or Neo4j instance with its own Bolt endpoint.
+See [Runtime deployment](/docs/runtime_deployment/) for setup. Load real
+`MARA_API_KEY`, `NEO4J_USER` and `NEO4J_PASSWORD` values into the environment
+outside the project. Set `NEO4J_URI` to your test endpoint, for example
+`bolt://localhost:7687`. Replace the existing `graph:` line in
+`seocho.run.yaml` with the following top-level settings.
+
+```yaml
+graph:
+  uri: ${NEO4J_URI}
+  user: ${NEO4J_USER}
+  password: ${NEO4J_PASSWORD}
+database: neo4j
+```
+
+Use `neo4j` only on a dedicated test instance. To use another existing
+database, change `database` here and in the Python example below.
+For a different provider, change `models.default` in the YAML and `llm`
+in Python together. The [run spec guide](/docs/run_specs/) covers provider
+configuration. For example, `zai/glm-5.1` uses `ZAI_API_KEY` and the general
+chat-completion endpoint.
+
+```bash
+seocho run --dry-run
+seocho run
+```
+
+The second command writes graph data and can incur model charges. Open
+`report.md` in the printed run directory and compare the first answer with
+the source note and the relationship direction. Review failures and missing
+evidence even when an expected answer matches. Keep `report.json` for
+[offline comparisons](https://github.com/tteon/seocho/blob/main/docs/EXPERIMENT_PLATFORM.md).
+
+| Symptom | Next check |
+|---|---|
+| Missing provider key | Check the variable for the provider selected in `models.default`. |
+| Dry run passes but the live connection fails | Verify the Bolt address, credentials and existing database on the test instance. |
+| A name matches but the evidence is incomplete | Check indexing failures and the relationship direction in the ontology. |
+
+## 3. The Smallest SDK Example
+
+Use the same directory and live settings. This example adds a note and asks
+one question. It writes to the configured graph, so use a fresh test target
+if you need an independent run.
 
 ```python
-from seocho import Seocho, Ontology, NodeDef, RelDef, Property
+import os
+from seocho import Ontology, Seocho
 
-ontology = Ontology(
-    name="work",
-    nodes={
-        "Person": NodeDef(properties={"name": Property(str, unique=True)}),
-        "Company": NodeDef(properties={"name": Property(str, unique=True)}),
-    },
-    relationships={
-        "WORKS_AT": RelDef(source="Person", target="Company"),
-    },
+client = Seocho.local(
+    Ontology.load("schema.yaml"),
+    graph=os.environ["NEO4J_URI"],
+    neo4j_user=os.environ["NEO4J_USER"],
+    neo4j_password=os.environ["NEO4J_PASSWORD"],
+    llm="mara/MiniMax-M2.7",
 )
-
-client = Seocho.local(ontology, llm="mara/MiniMax-M2.5")
-client.add("Marie Curie worked at the University of Paris.")
-
-print(client.ask("Where did Marie Curie work?"))
+try:
+    client.add("Jane Park is the CEO of Acme Corp.", database="neo4j")
+    result = client.ask_response("Who leads Acme Corp?", database="neo4j")
+    envelope = result.answer_envelope or {}
+    evidence = envelope.get("evidence_bundle") or {}
+    support = envelope.get("support_assessment") or {}
+    print(result.response)
+    print("Support", support.get("status") or "unreported")
+    print("Triples", evidence.get("selected_triples") or [])
+finally:
+    client.close()
 ```
 
-What happened:
+If the result has no support status or triples, review the source before
+accepting the answer. The [local Text2Cypher guide](https://github.com/tteon/seocho/blob/main/docs/QUERY_ARCHITECTURE.md#text2cypher-in-the-local-sdk)
+shows where to check a structured query.
 
-- the ontology declared the allowed graph shape
-- `add()` extracted graph facts that fit that shape
-- `ask()` queried the graph memory and produced an ontology-grounded answer
+## 4. Run A Domain Example
 
-## 3. Run A Real Example
-
-The finance-compliance example is the fastest complete project-shaped path:
+From the root of a configured source checkout, set `NEO4J_URI`, `NEO4J_USER`,
+`NEO4J_PASSWORD` and `MARA_API_KEY` in your environment. Use a dedicated
+test instance. This example writes six documents and can incur model charges.
 
 ```bash
-export MARA_API_KEY=...
-uv run python examples/finance-compliance/quickstart.py --llm mara/MiniMax-M2.5
+uv run python examples/finance-compliance/quickstart.py --graph "$NEO4J_URI"
 ```
 
 It ships:
@@ -79,7 +143,7 @@ It ships:
 - six short mock compliance documents
 - a script that ingests them and asks cross-document questions
 
-## 4. Connect To A Runtime
+## 5. Connect To A Runtime
 
 If a SEOCHO runtime is already running:
 
@@ -87,7 +151,10 @@ If a SEOCHO runtime is already running:
 from seocho import Seocho
 
 client = Seocho.remote("http://localhost:8001")
-print(client.ask("What do we know about ACME?"))
+try:
+    print(client.ask("What do we know about ACME?"))
+finally:
+    client.close()
 ```
 
 To start the local UI/API/DozerDB stack from a cloned repository:
@@ -109,6 +176,7 @@ Then open:
 |---|---|
 | Understand the project | [README.md](https://github.com/tteon/seocho/blob/main/README.md) |
 | Use your own ontology and files | [docs/APPLY_YOUR_DATA.md](/docs/apply_your_data/) |
+| Connect Notion, Slack, DataHub, Postgres, Neo4j/DozerDB, LangChain, or LlamaIndex | [docs/CONNECTORS.md](https://github.com/tteon/seocho/blob/main/docs/CONNECTORS.md) |
 | Learn the Python SDK | [docs/PYTHON_INTERFACE_QUICKSTART.md](/docs/python_sdk/) |
 | Run the full platform | [docs/RUNTIME_DEPLOYMENT.md](/docs/runtime_deployment/) |
 | See generated files and traces | [docs/FILES_AND_ARTIFACTS.md](/docs/files_and_artifacts/) |
