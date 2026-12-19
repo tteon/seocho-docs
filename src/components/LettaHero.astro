@@ -1,9 +1,9 @@
 ---
 const signals = [
-  ['Ontology', 'allowed shapes'],
-  ['Graph', 'stored evidence'],
-  ['Query', 'bounded retrieval'],
-  ['Runtime', 'agent access'],
+  ['Definition', 'Use the buyer’s region'],
+  ['Allowed change', 'Switch the year'],
+  ['SQL', 'Recompute revenue'],
+  ['Approval withdrawn', 'Withhold the answer'],
 ];
 ---
 
@@ -16,40 +16,43 @@ const signals = [
   <div class="absolute inset-0 bg-[linear-gradient(90deg,rgba(3,4,5,0.98)_0%,rgba(3,4,5,0.9)_29%,rgba(3,4,5,0.44)_58%,rgba(3,4,5,0.68)_100%)]"></div>
   <div class="absolute inset-0 bg-[linear-gradient(180deg,rgba(3,4,5,0.32),rgba(3,4,5,0.96)_93%)]"></div>
 
-  <div class="relative z-10 mx-auto flex min-h-[88svh] w-full max-w-7xl flex-col justify-center px-5 pb-16 pt-28 md:px-8 lg:pt-32">
+  <div class="relative z-10 mx-auto flex min-h-[88svh] w-full max-w-7xl flex-col justify-center px-5 pb-14 pt-16 md:px-8 lg:pt-32">
     <div class="max-w-3xl">
       <p class="brand-kicker mb-6 inline-flex items-center gap-3 text-xs font-semibold uppercase text-[var(--seocho-paper)]/85">
         <span class="brand-mark" aria-hidden="true"></span>
-        Ontology-aligned memory OS
+        Standalone Python SDK
       </p>
 
       <h1 class="seocho-display max-w-4xl text-5xl font-semibold leading-none text-[var(--seocho-paper)] md:text-7xl">
-        Memory that keeps its shape.
+        Shared graph memory for AI agents.
       </h1>
 
       <p class="mt-7 max-w-2xl text-lg leading-8 text-zinc-300 md:text-xl">
-        SEOCHO turns ontology, graph facts, semantic queries, and agent runtime
-        into one contract. Teams can inspect what an agent knows, why it knows
-        it, and which relationships it is allowed to use.
+        Which region gets credit for a sale, the buyer’s or the seller’s?
+        SEOCHO lets agents share the approved definition and check it
+        again before running SQL for a new year.
       </p>
 
       <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        <a href="/learn/" class="brand-button brand-button-primary">
-          Understand SEOCHO
+        <a href="/docs/quickstart/" class="brand-button brand-button-primary">
+          Try the offline demo
         </a>
-        <a href="/docs/quickstart/" class="brand-button brand-button-secondary">
-          Run the quickstart
+        <a href="https://github.com/tteon/seocho/blob/main/examples/auto_ontology/README.md" class="brand-button brand-button-secondary">
+          Use with Auto Ontology
         </a>
-        <a href="https://github.com/TTEON/seocho" target="_blank" rel="noopener noreferrer" class="brand-button brand-button-ghost">
+        <a href="https://github.com/tteon/seocho" target="_blank" rel="noopener noreferrer" class="brand-button brand-button-ghost">
           GitHub
         </a>
       </div>
+      <p class="mt-4 text-sm leading-6 text-zinc-400">
+        The demo needs no API key or server. Auto Ontology is optional.
+      </p>
     </div>
 
-    <div class="mt-16 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {signals.map(([label, value]) => (
         <div class="brand-signal">
-          <span class="text-[0.68rem] font-semibold uppercase text-zinc-500">{label}</span>
+          <span class="text-[0.68rem] font-semibold uppercase text-zinc-400">{label}</span>
           <strong class="mt-2 block text-sm font-semibold text-zinc-100">{value}</strong>
         </div>
       ))}

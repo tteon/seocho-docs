@@ -4,41 +4,39 @@ description: The practical entry point for SEOCHO's ontology-first Python SDK.
 slug: sdk
 ---
 
-The SDK is the easiest way to understand SEOCHO. It gives you the same core
-contract in three shapes: embedded local mode, explicit graph backend mode, and
-remote runtime mode.
+Your Python app can connect to a graph server with `Seocho.local`, supply its
+own backends or call an existing SEOCHO service over HTTP.
 
 ## Pick A Mode
 
 | Mode | Constructor | Use when |
 |---|---|---|
-| Embedded local | `Seocho.local(ontology)` | you want the fastest first run |
+| Local SDK | `Seocho.local(ontology, graph=uri)` | your Python app connects to a test graph |
 | Explicit backend | `Seocho(ontology=..., graph_store=..., llm=...)` | you want Neo4j or DozerDB control |
 | Remote runtime | `Seocho(base_url="http://localhost:8001")` | another process owns the runtime |
 
-Most people should start with embedded local mode.
-
 ## Install
 
-```bash
-uv pip install "seocho[local]"
-```
+For a first run without a graph server or key, try the [offline demo](/docs/quickstart/).
 
-For HTTP client mode only:
+The live examples use a dedicated Neo4j or DozerDB server. Set `NEO4J_URI`
+(for example, `bolt://localhost:7687`), `NEO4J_USER`, `NEO4J_PASSWORD` and `MARA_API_KEY` in your
+environment. Indexing writes data and model calls can incur charges.
 
-```bash
-uv pip install seocho
-```
-
-For repository development:
+From [SEOCHO main](https://github.com/tteon/seocho) in a POSIX shell, run
 
 ```bash
-uv sync --extra dev
+uv sync --locked --python 3.12 --extra local
+source .venv/bin/activate
 ```
+
+An application that only talks to a running SEOCHO service can use
+`uv pip install seocho` and `Seocho(base_url=...)` instead.
 
 ## Minimal Example
 
 ```python
+import os
 from seocho import Seocho, Ontology, NodeDef, RelDef, Property
 
 ontology = Ontology(
@@ -52,10 +50,17 @@ ontology = Ontology(
     },
 )
 
-client = Seocho.local(ontology, llm="mara/MiniMax-M2.5")
-client.add("Marie Curie worked at the University of Paris.")
-
-print(client.ask("Where did Marie Curie work?"))
+client = Seocho.local(
+    ontology,
+    graph=os.environ["NEO4J_URI"],
+    neo4j_user=os.environ["NEO4J_USER"],
+    neo4j_password=os.environ["NEO4J_PASSWORD"],
+)
+try:
+    client.add("Marie Curie worked at the University of Paris.", database="neo4j")
+    print(client.ask("Where did Marie Curie work?", database="neo4j"))
+finally:
+    client.close()
 ```
 
 ## What The Ontology Controls

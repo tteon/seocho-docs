@@ -14,55 +14,44 @@ const stack = [
 ];
 ---
 
-<StarlightPage frontmatter={{ title: 'SEOCHO | Ontology-Aligned Graph Memory', template: 'splash' }} hasSidebar={false}>
-  <main class="landing-override min-h-screen w-full bg-[var(--seocho-ink)] text-zinc-100 selection:bg-cyan-300/20">
+<StarlightPage frontmatter={{ title: 'Graph memory for agents', description: 'Share reviewed business definitions across agents. Try the standalone Python SDK offline or connect NVIDIA Auto Ontology.', template: 'splash' }} hasSidebar={false}>
+  <main class="not-content landing-override min-h-screen w-full bg-[var(--seocho-ink)] text-zinc-100 selection:bg-cyan-300/20">
     <LettaHero />
-    <LettaFeatures />
-    <Pathways />
 
     <section class="bg-[#030405]">
       <div class="mx-auto grid w-full max-w-7xl gap-10 px-5 py-20 md:px-8 lg:grid-cols-[0.88fr_1.12fr] lg:items-start">
         <div class="min-w-0">
-          <p class="mb-3 text-xs font-semibold uppercase text-amber-200/80">First useful run</p>
+          <p class="mb-3 text-xs font-semibold uppercase text-amber-200/80">Offline example</p>
           <h2 class="seocho-display text-4xl font-semibold leading-tight text-[var(--seocho-paper)] md:text-5xl">
-            Prove one memory loop locally.
+            Reuse the definition. Run the numbers again.
           </h2>
-          <p class="mt-5 max-w-xl text-base leading-7 text-zinc-400">
-            The shortest path should feel calm: define the ontology, add one
-            record, ask one question, and inspect the graph contract before
-            touching deployment.
+          <p class="mt-5 max-w-xl text-base leading-7 text-zinc-300">
+            Three scripted roles share a review in memory. With the same buyer
+            rule, SQLite returns 200 USD for 2024 and 30 USD for 2025. Withdraw
+            approval and the assistant withholds the next answer.
           </p>
           <div class="mt-7 flex flex-wrap gap-3">
             <a href="/docs/quickstart/" class="brand-button brand-button-primary">Quickstart</a>
-            <a href="/docs/python_sdk/" class="brand-button brand-button-secondary">Python SDK</a>
-            <a href="/examples/" class="brand-button brand-button-ghost">Examples</a>
+            <a href="https://github.com/tteon/seocho/blob/main/examples/verified_report.py" class="brand-button brand-button-secondary">Inspect the Python calls</a>
           </div>
         </div>
 
         <div class="brand-code-panel min-w-0">
-          <div class="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
-            <span class="text-sm font-medium text-zinc-200">copy-paste local path</span>
-            <span class="text-xs text-zinc-500">Python</span>
-          </div>
-          <pre class="overflow-x-auto text-sm leading-6 text-zinc-300"><code>{`from seocho import Seocho, Ontology, NodeDef, RelDef, Property
-
-ontology = Ontology(
-    name="work",
-    nodes={
-        "Person": NodeDef(properties={"name": Property(str, unique=True)}),
-        "Company": NodeDef(properties={"name": Property(str, unique=True)}),
-    },
-    relationships={
-        "WORKS_AT": RelDef(source="Person", target="Company"),
-    },
-)
-
-client = Seocho.local(ontology, llm="mara/MiniMax-M2.5")
-client.add("Marie Curie worked at the University of Paris.")
-print(client.ask("Where did Marie Curie work?"))`}</code></pre>
+          <p class="mb-4 text-sm text-zinc-300">
+            Start from main with Git and <a class="brand-link-light" href="https://docs.astral.sh/uv/">uv</a>.
+            The PyPI 0.6.0 release predates this demo.
+          </p>
+          <pre class="whitespace-pre-wrap break-words text-sm leading-6 text-zinc-100"><code>{`git clone --depth 1 --branch main https://github.com/tteon/seocho.git
+cd seocho
+uv run --locked --python 3.12 seocho demo`}</code></pre>
+          <p class="mb-2 mt-5 border-t border-white/10 pt-4 text-sm text-zinc-400">Last line</p>
+          <code class="text-sm text-emerald-200">Approval withdrawn | answer withheld</code>
         </div>
       </div>
     </section>
+
+    <LettaFeatures />
+    <Pathways />
 
     <section class="bg-[var(--seocho-paper)] text-[#11110f]">
       <div class="mx-auto grid w-full max-w-7xl gap-10 px-5 py-20 md:px-8 lg:grid-cols-[1fr_1fr] lg:items-center">

@@ -30,7 +30,7 @@ Define ontology
 | Object | What it means | Where you meet it first |
 |---|---|---|
 | `Ontology` | entity, relationship, and property contract | [Quickstart](/docs/quickstart/) |
-| `Seocho.local(...)` | serverless local engine for first runs | [Python SDK](/docs/python_sdk/) |
+| `Seocho.local(...)` | Python engine connected to Neo4j or DozerDB | [Python SDK](/docs/python_sdk/) |
 | `Run Spec` | YAML plan for ontology, docs, questions, and sweeps | [Run Specs](/docs/run_specs/) |
 | Runtime API | shared HTTP surface for apps and agents | [Runtime Deployment](/docs/runtime_deployment/) |
 | Artifacts | files that explain what SEOCHO generated or used | [Files and Artifacts](/docs/files_and_artifacts/) |
@@ -39,7 +39,8 @@ Define ontology
 
 | Mode | Use it when | Avoid it when |
 |---|---|---|
-| Embedded local | you want the fastest proof that the ontology works | another service needs shared state |
+| [Offline demo](/docs/quickstart/) | you want to try reviewed reports with sample data | you need live extraction |
+| Local SDK | Python can connect to a dedicated graph via Bolt | you need a shared HTTP service |
 | Explicit graph backend | you need Neo4j or DozerDB state you can inspect externally | you are still learning the API |
 | Runtime | another agent, UI, or server needs HTTP access | you only need a local notebook/script |
 | Debate | the task is explicit comparison across graph views | ordinary Q&A is enough |

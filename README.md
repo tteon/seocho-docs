@@ -51,7 +51,7 @@ Docs UX policy:
 
 - `/docs/` should answer "what should I read next?" before it lists files
 - sidebar groups should follow user jobs: start, build, operate, contribute
-- the first code path should be the lightest useful path (`Seocho.local(...)`)
+- start with `seocho demo` from main, then explain provider credentials before `Seocho.local(...)`
 - internal migration and governance docs should stay discoverable but out of
   the first-read path
 

@@ -63,7 +63,7 @@ export function createFileMappings({ sourceDateFor, sourceCommit }) {
       dest: 'quickstart.md',
       frontmatter: docsFrontmatter({
         title: 'Quickstart',
-        description: 'Get SEOCHO up and running in 5 minutes.',
+        description: 'Try a reviewed SQL report offline, then set up a document project.',
         src: 'QUICKSTART.md',
         sourceCommit,
       }),
@@ -292,6 +292,7 @@ export const routeReplacements = [
   ['(OPEN_SOURCE_PLAYBOOK.md)', '(/docs/open_source_playbook/)'],
   ['(PHILOSOPHY.md)', '(/docs/philosophy/)'],
   ['(PHILOSOPHY_FEASIBILITY_REVIEW.md)', '(/blog/feasibility-review-framework/)'],
+  ['(MEMORY_SHARING.md)', `(${SOURCE_BLOB_BASE}docs/MEMORY_SHARING.md)`],
   ['(BENCHMARKS.md)', `(${SOURCE_BLOB_BASE}docs/BENCHMARKS.md)`],
   ['(AGENT_DESIGN_SPECS.md)', `(${SOURCE_BLOB_BASE}docs/AGENT_DESIGN_SPECS.md)`],
   ['(INDEXING_DESIGN_SPECS.md)', `(${SOURCE_BLOB_BASE}docs/INDEXING_DESIGN_SPECS.md)`],
