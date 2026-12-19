@@ -500,7 +500,7 @@ site-search button:hover {
     }
 
     .brand-hero h1 {
-        font-size: clamp(3rem, 13vw, 3.7rem);
+        font-size: clamp(2rem, 10vw, 3.7rem);
         line-height: 0.98;
     }
 

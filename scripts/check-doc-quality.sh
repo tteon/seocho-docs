@@ -40,7 +40,7 @@ check_present() {
 check_no_relative_markdown_links() {
   local pattern='\]\((\.\./)?[A-Za-z0-9_./-]+\.md(#[^)]+)?\)'
   if command -v rg >/dev/null 2>&1; then
-    if rg -n "$pattern" "$DOCS_ROOT/docs"; then
+    if rg -n "$pattern" "$DOCS_ROOT/docs.md" "$DOCS_ROOT/docs"; then
       echo
       echo "Relative markdown links found in generated website docs; use site routes or GitHub URLs." >&2
       exit 1
@@ -48,7 +48,7 @@ check_no_relative_markdown_links() {
     return
   fi
 
-  if grep -REn "$pattern" "$DOCS_ROOT/docs"; then
+  if grep -REn "$pattern" "$DOCS_ROOT/docs.md" "$DOCS_ROOT/docs"; then
     echo
     echo "Relative markdown links found in generated website docs; use site routes or GitHub URLs." >&2
     exit 1

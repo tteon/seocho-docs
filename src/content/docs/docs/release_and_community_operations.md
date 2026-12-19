@@ -3,7 +3,7 @@ title: Release And Community Operations
 description: Release gates, Discord update policy, and open-source community operating rules.
 source_repo: tteon/seocho
 source_path: docs/RELEASE_AND_COMMUNITY_OPERATIONS.md
-source_commit: c28cbb0f54f42cc7e700466aa1afac4c9d169e25
+source_commit: 3f871bfaec82222d7605ba6a706f96a818c39e78
 ---
 
 > *Source mirrored from `seocho/docs/RELEASE_AND_COMMUNITY_OPERATIONS.md`*
