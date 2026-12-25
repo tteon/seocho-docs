@@ -3,7 +3,7 @@ title: Bring Your Data
 description: How to load your own records into SEOCHO and query them safely.
 source_repo: tteon/seocho
 source_path: docs/APPLY_YOUR_DATA.md
-source_commit: c28cbb0f54f42cc7e700466aa1afac4c9d169e25
+source_commit: b73ea84765a315e6058fc99a4581870f96af19c1
 ---
 
 > *Source mirrored from `seocho/docs/APPLY_YOUR_DATA.md`*
@@ -67,7 +67,7 @@ from seocho import Seocho
 client = Seocho(base_url="http://localhost:8001", workspace_id="default")
 
 memory = client.add(
-    "Alex manages the Seoul retail account.",
+    "Alex manages the Seoul service desk.",
     metadata={"source": "crm_note"},
 )
 
@@ -144,6 +144,48 @@ SQLite is the default curation backend because qualification is mostly mutable
 case/decision work. If you want larger offline analytical scans, install the
 optional DuckDB extra and pass `qualification_store_backend="duckdb"`.
 
+### 1.5 External Tools And Connectors
+
+Use `seocho connect` when your data already lives in Notion, Slack, DataHub,
+PostgreSQL, Neo4j/DozerDB, LangChain loaders, or LlamaIndex loaders. The
+connector layer is a materialization step: it reads the external system,
+writes a normalized JSONL file, and leaves ontology extraction and graph
+shaping to the normal SEOCHO run.
+
+```bash
+seocho connect notion --data-source-id "$NOTION_DATA_SOURCE_ID" \
+  --output .seocho/connectors/notion.jsonl
+
+seocho connect slack --channel "$SLACK_CHANNEL_ID" \
+  --output .seocho/connectors/slack.jsonl
+
+seocho connect datahub --server "$DATAHUB_SERVER" \
+  --query "*" \
+  --output .seocho/connectors/datahub.jsonl
+
+seocho connect postgres --dsn-env DATABASE_URL \
+  --schema public \
+  --output .seocho/connectors/postgres.jsonl
+
+seocho connect neo4j --database neo4j \
+  --output .seocho/connectors/neo4j.jsonl
+```
+
+Then point a run spec at the generated file:
+
+```yaml
+ontology: ./schema.yaml
+documents:
+  path: ./.seocho/connectors/notion.jsonl
+questions:
+  - What decisions and risks should we review?
+```
+
+Connector JSONL preserves provider metadata and redacts obvious secret-like
+keys before writing. Keep tokens in env vars, not in run specs or committed
+files. See [Connectors](https://github.com/tteon/seocho/blob/main/docs/CONNECTORS.md)
+for provider notes and the Python LangChain/LlamaIndex converters.
+
 ## 2. Structure Records for Raw Ingest
 
 The minimum useful record is:
@@ -212,7 +254,7 @@ print(client.ask("What do you know about Alex?"))
 
 ```python
 semantic = client.semantic(
-    "Who manages the Seoul retail account?",
+    "Who manages the Seoul service desk?",
     graph_ids=["kgnormal"],
 )
 
@@ -235,10 +277,14 @@ print(semantic.semantic_context["reasoning"])
 
 ### 4.4 Use `advanced(...)` only for explicit graph comparison
 
+The default registry exposes one graph. For this example, replace
+`catalog` and `support` with two graph IDs available to your account.
+Check `client.graphs()` first.
+
 ```python
 advanced = client.advanced(
-    "Compare what the baseline and finance graphs know about ACME.",
-    graph_ids=["kgnormal", "kgfibo"],
+    "Compare what the catalog and support graphs know about ACME.",
+    graph_ids=["catalog", "support"],
 )
 
 print(advanced.debate_state)
@@ -249,7 +295,7 @@ print(advanced.response)
 
 ```python
 result = (
-    client.plan("Who manages the Seoul retail account?")
+    client.plan("Who manages the Seoul service desk?")
     .on_graph("kgnormal")
     .with_repair_budget(2)
     .run()
@@ -300,7 +346,7 @@ ontology = Ontology.from_jsonld("schema.jsonld")
 client = Seocho(ontology=ontology)
 
 artifacts = client.approved_artifacts_from_ontology()
-draft = client.artifact_draft_from_ontology(name="finance_core_v1")
+draft = client.artifact_draft_from_ontology(name="manufacturing_core_v1")
 ```
 
 The practical order is:

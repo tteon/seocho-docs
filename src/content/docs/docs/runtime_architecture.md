@@ -3,7 +3,7 @@ title: Runtime Architecture
 description: Runtime shell, service composition, local stack, and API boundary.
 source_repo: tteon/seocho
 source_path: docs/RUNTIME_ARCHITECTURE.md
-source_commit: c28cbb0f54f42cc7e700466aa1afac4c9d169e25
+source_commit: b73ea84765a315e6058fc99a4581870f96af19c1
 ---
 
 > *Source mirrored from `seocho/docs/RUNTIME_ARCHITECTURE.md`*
@@ -142,19 +142,19 @@ SEOCHO supports a vendor-neutral trace contract:
 | `none` | disable trace export |
 | `console` | local debugging |
 | `jsonl` | durable local evidence |
-| `opik` | team evaluation and span inspection |
+| `otlp` | operator-selected OpenTelemetry collector |
 
-Opik is optional. The runtime should still be explainable through JSONL traces
-and response metadata when Opik is disabled.
+An OTLP collector is operator-selected. JSONL traces and response metadata
+remain the portable inspection surface.
 
-## Frontend Trace Vs Opik
+## Frontend and exported traces
 
 | Surface | Role |
 |---|---|
 | local platform UI | interactive chat, candidate override loop, raw ingest controls |
 | runtime response payload | request result, trace steps, readiness metadata |
 | JSONL trace | portable evidence for local runs and CI artifacts |
-| Opik | optional team-grade evaluation, span trees, cost and latency inspection |
+| OTLP collector | exported spans; available telemetry depends on instrumentation |
 
 Do not make a feature depend on the frontend trace view alone. The runtime
 payload or trace artifact should carry the same operational evidence.
@@ -172,11 +172,6 @@ NEO4J_PASSWORD=password
 
 SEOCHO_TRACE_BACKEND=none
 SEOCHO_TRACE_JSONL_PATH=./traces/seocho-runtime.jsonl
-SEOCHO_TRACE_OPIK_MODE=self_host
-OPIK_URL=http://opik-backend:8080
-OPIK_WORKSPACE=default
-OPIK_PROJECT_NAME=seocho
-OPIK_API_KEY=
 ```
 
 The runtime should stay environment-first. Reference YAML under
@@ -197,3 +192,41 @@ Run the narrowest relevant check first:
 Mocks can validate contracts and deterministic failures. They are not evidence
 for throughput, latency, scalability, or production readiness.
 
+
+## Graph discovery tool ownership
+
+`runtime/server_runtime.py` is the implementation owner for `get_databases_impl`,
+`get_graphs_impl` and `get_schema_impl`; `agent_server.py` registers their existing
+tool entrypoints. Graph descriptors are JSON. Schema requests validate the DB
+registry and query the connector instead of reading cached `outputs/schema*.yaml`
+files. Unknown databases return an error before a connector is opened. See ADR-0234 for tool ownership.
+
+### Routing when database names repeat
+
+If the `west` and `east` graphs both use a database named `neo4j`, request
+`graph_ids=["west"]` for a west-only answer. The query and schema tools
+accept `graph_id`. A database-only call must identify a unique target
+within the request. Ambiguity, a conflicting database and an out-of-scope
+graph fail before tool execution. A semantic response keyed by database
+requires one graph per name. Debate can give each graph its own reader.
+The host must authorize the requested graphs and workspace before dispatch.
+
+Set `SEOCHO_ENFORCE_WORKSPACE_FILTER=1` to check runtime graph tool reads.
+For example, the host binds the workspace once in this query.
+
+```cypher
+MATCH (l:Library {_workspace_id:$workspace_id})-[r:PRINTED {_workspace_id:$workspace_id}]->(e:Edition {_workspace_id:$workspace_id})
+RETURN sum(r.pages) AS pages
+```
+
+Every node and relationship in a flat fixed-length MATCH or OPTIONAL MATCH
+needs the inline property or a direct WHERE conjunct. The runtime refuses
+unsupported shapes, including procedures, variable paths and rebinding.
+With enforcement on, the agent and debate use graph tools and skip the
+full-text semantic shortcut. The semantic-only endpoint returns HTTP 400.
+Debate bypasses the query memo so the proxy can check each read.
+
+These lexical checks and Bolt READ routing provide guardrails. Use a
+read-only identity, database isolation and a trusted host for access
+control. The raw connector and schema discovery are privileged interfaces.
+Enabling this flag alone cannot isolate arbitrary model-written Cypher.

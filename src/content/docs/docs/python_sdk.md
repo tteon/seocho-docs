@@ -3,7 +3,7 @@ title: Python SDK
 description: Developer-first guide to ingest data and query SEOCHO through the Python SDK.
 source_repo: tteon/seocho
 source_path: docs/PYTHON_INTERFACE_QUICKSTART.md
-source_commit: c28cbb0f54f42cc7e700466aa1afac4c9d169e25
+source_commit: b73ea84765a315e6058fc99a4581870f96af19c1
 ---
 
 > *Source mirrored from `seocho/docs/PYTHON_INTERFACE_QUICKSTART.md`*
@@ -38,51 +38,32 @@ sections 1-6.
 | inspect evidence | [Run History](#14-inspect-semantic-run-history) -> [Files Live](#20-where-ontology-and-runtime-files-live) | traces and artifacts are visible |
 | use agent modes | [Agent-Level Sessions](#18-agent-level-sessions) | you know why pipeline, agent, or supervisor mode is needed |
 
-Default path: start with `Seocho.local(...)`. Move to `Seocho.remote(...)` or
-`Seocho(base_url=...)` only when another process needs the same graph contract
-over HTTP.
+For a first run without services, follow the [offline demo](/docs/quickstart/).
+Use the SDK below for live data or connect to an existing SEOCHO runtime.
 
 ## 1. Install
 
-Pick the mode first:
-
-SEOCHO standardizes on [uv](https://docs.astral.sh/uv/); the `uv pip` forms
-below work in any environment, and plain `pip` is a drop-in if you are not on
-uv.
-
-- HTTP client mode only:
+From a [SEOCHO main checkout](https://github.com/tteon/seocho), install
+the SDK and activate the environment in a POSIX shell.
 
 ```bash
-uv pip install seocho
+uv sync --locked --python 3.12 --extra local
+source .venv/bin/activate
 ```
 
-- local SDK engine from the published package:
+`Seocho.local` runs the engine in your Python process. It requires a
+dedicated Neo4j or DozerDB instance. Set `NEO4J_URI` (for example, `bolt://localhost:7687`),
+`NEO4J_USER`, `NEO4J_PASSWORD` and `MARA_API_KEY` in your environment.
+Indexing writes to the graph and model calls can incur charges.
 
-```bash
-uv pip install "seocho[local]"
-```
+For an HTTP client only, install `uv pip install seocho` in a separate
+environment and use the URL and workspace supplied by your operator.
 
-- repository development or local CLI authoring from a clone:
-
-```bash
-uv sync --extra dev      # then prefix commands with `uv run` (no venv to activate)
-```
-
-- offline ontology governance helpers:
+For the optional offline ontology governance tools, install the ontology extra.
 
 ```bash
 uv pip install "seocho[ontology]"
 ```
-
-Important:
-
-- `uv pip install seocho` is enough for remote HTTP client mode.
-- `uv pip install "seocho[local]"` is the simplest published-package path for `Seocho.local(...)`.
-- `Seocho.local(ontology)` defaults to embedded LadybugDB and MARA
-  (`mara/MiniMax-M2.5`), so a Neo4j/DozerDB server is optional for hello world;
-  export `MARA_API_KEY` or pass another `llm="provider/model"`.
-- pass `graph="bolt://..."` or `Neo4jGraphStore(...)` when you want the production DozerDB/Neo4j path.
-- `uv sync --extra dev` (then `uv run …`) is the right path when you are editing the repo itself.
 
 If you are iterating on schema evolution, use the offline governance CLI:
 
@@ -103,12 +84,12 @@ Recommendation:
 
 ## 2. Configure
 
-You have two primary SDK shapes:
+Choose the client that matches your setup.
 
 | Mode | Constructor | When to use it |
 |------|-------------|----------------|
 | HTTP client | `Seocho(base_url="http://localhost:8001", workspace_id="default")` | consume a running SEOCHO runtime |
-| Embedded local engine | `Seocho.local(ontology)` | serverless SDK authoring, experiments, hello world |
+| Local engine | `Seocho.local(ontology, graph=uri)` | run the engine in Python with a Bolt connection |
 | Explicit local engine | `Seocho(ontology=..., graph_store=..., llm=...)` | direct backend control |
 
 Fastest script-style setup:
@@ -133,35 +114,43 @@ Important parameters:
 - `workspace_id`: required logical scope for runtime-facing data and queries
 - `user_id`, `agent_id`, `session_id`: optional scope fields for memory/runtime tracing
 
-Embedded local engine example:
+### Local engine with a test graph
+
+Use an existing `neo4j` database on a disposable test instance.
 
 ```python
-from seocho import Ontology, Seocho
+import os
+from seocho import NodeDef, Ontology, Property, RelDef, Seocho
 
-client = Seocho.local(Ontology(name="demo"))
-client.add("Marie Curie worked at the University of Paris.")
-print(client.ask("Where did Marie Curie work?"))
-```
-
-Production graph-server example:
-
-```python
-from seocho import Seocho, Ontology
-from seocho.store import Neo4jGraphStore, OpenAIBackend
-
-client = Seocho(
-    ontology=Ontology(name="demo"),
-    graph_store=Neo4jGraphStore("bolt://localhost:7687", "neo4j", "password"),
-    llm=OpenAIBackend(model="gpt-4o"),
-    workspace_id="default",
+ontology = Ontology(
+    name="work",
+    nodes={
+        "Person": NodeDef(properties={"name": Property(str, unique=True)}),
+        "Company": NodeDef(properties={"name": Property(str, unique=True)}),
+    },
+    relationships={"WORKS_AT": RelDef(source="Person", target="Company")},
 )
+client = Seocho.local(
+    ontology,
+    graph=os.environ["NEO4J_URI"],
+    neo4j_user=os.environ["NEO4J_USER"],
+    neo4j_password=os.environ["NEO4J_PASSWORD"],
+)
+try:
+    client.add("Marie Curie worked at the University of Paris.", database="neo4j")
+    print(client.ask("Where did Marie Curie work?", database="neo4j"))
+finally:
+    client.close()
 ```
 
-Local-mode constructor parameters you should understand:
+### Explicit backends
 
-- `graph_store`: explicit backend used by the SDK; `Seocho.local(...)` creates an embedded LadybugDB store by default
-- `llm`: OpenAI-compatible extraction/query backend
-- `ontology`: schema contract that drives extraction, validation, and query generation
+If your application already manages a graph store and model backend, pass
+both to the constructor with the ontology above.
+
+```python
+client = Seocho(ontology=ontology, graph_store=store, llm=llm)
+```
 
 ## 2.1 Use One Ontology Across Local And Runtime Paths
 
@@ -179,9 +168,9 @@ client = Seocho(ontology=ontology)
 
 artifacts = client.approved_artifacts_from_ontology()
 prompt_context = client.prompt_context_from_ontology(
-    instructions=["Prefer finance ontology labels and constraints."]
+    instructions=["Prefer the declared ontology labels and constraints."]
 )
-draft = client.artifact_draft_from_ontology(name="finance_core_v1")
+draft = client.artifact_draft_from_ontology(name="manufacturing_core_v1")
 ```
 
 Use the helpers like this:
@@ -194,7 +183,7 @@ That keeps `schema.jsonld`, local SDK prompts, SHACL validation, and runtime sem
 
 Important:
 
-- `Seocho.local(ontology)` is the shortest serverless path.
+- `Seocho.local` requires the `graph=` keyword even when you run the SDK locally.
 - Explicit local engine mode is `Seocho(ontology=..., graph_store=..., llm=...)`.
 - Passing only `ontology`, only `graph_store`, or only `llm` does not enable the in-process local engine.
 
@@ -206,7 +195,7 @@ Use this when you want the shortest path from text to graph-backed memory.
 
 ```python
 memory = client.add(
-    "Alex manages the Seoul retail account and prefers ontology-aware retrieval.",
+    "Alex manages the Seoul service desk and prefers ontology-aware retrieval.",
     metadata={"source": "sdk_quickstart"},
 )
 
@@ -254,14 +243,14 @@ If you only want a string answer:
 
 ```python
 print(client.ask("What do you know about Alex?"))
-print(client.ask("Who manages the Seoul retail account?", graph_ids=["kgnormal"]))
+print(client.ask("Who manages the Seoul service desk?", graph_ids=["kgnormal"]))
 ```
 
 If you also want runtime metadata without dropping to the advanced semantic API:
 
 ```python
 response = client.ask_response(
-    "Who manages the Seoul retail account?",
+    "Who manages the Seoul service desk?",
     graph_ids=["kgnormal"],
 )
 
@@ -282,14 +271,14 @@ scope or semantic controls are present.
 
 ```python
 answer = client.ask(
-    "Who manages the Seoul retail account?",
+    "Who manages the Seoul service desk?",
     graph_ids=["kgnormal"],
 )
 
 print(answer)
 
 receipt = client.ask_response(
-    "Who manages the Seoul retail account?",
+    "Who manages the Seoul service desk?",
     graph_ids=["kgnormal"],
 )
 print(receipt.runtime_mode)
@@ -369,7 +358,7 @@ For application code, the builder can be easier to read.
 
 ```python
 result = (
-    client.plan("Who manages the Seoul retail account?")
+    client.plan("Who manages the Seoul service desk?")
     .on_graph("kgnormal")
     .with_repair_budget(2)
     .run()
@@ -393,10 +382,14 @@ Mode selection rules:
 Debate is not the default retrieval path. It is for cross-graph comparison or
 cases where you explicitly want multiple graph specialists to answer.
 
+The default registry exposes one graph. For this example, replace
+`catalog` and `support` with two graph IDs available to your account.
+Check `client.graphs()` first.
+
 ```python
 advanced = client.advanced(
-    "Compare what the baseline and finance graphs know about Alex.",
-    graph_ids=["kgnormal", "kgfibo"],
+    "Compare what the catalog and support graphs know about Alex.",
+    graph_ids=["catalog", "support"],
 )
 
 print(advanced.debate_state)
@@ -408,8 +401,8 @@ Equivalent explicit call:
 
 ```python
 advanced = client.debate(
-    "Compare what the baseline and finance graphs know about Alex.",
-    graph_ids=["kgnormal", "kgfibo"],
+    "Compare what the catalog and support graphs know about Alex.",
+    graph_ids=["catalog", "support"],
 )
 ```
 
@@ -440,7 +433,7 @@ seocho.configure(base_url="http://localhost:8001", workspace_id="default")
 print(seocho.ask("What do you know about Alex?"))
 
 receipt = seocho.ask_response(
-    "Who manages the Seoul retail account?",
+    "Who manages the Seoul service desk?",
     graph_ids=["kgnormal"],
     reasoning_mode=True,
     repair_budget=2,
@@ -448,9 +441,10 @@ receipt = seocho.ask_response(
 print(receipt.response)
 print(receipt.runtime_mode)
 
+# Optional. Substitute two graph IDs available to this account.
 advanced = seocho.advanced(
-    "Compare what the baseline and finance graphs know about Alex.",
-    graph_ids=["kgnormal", "kgfibo"],
+    "Compare what the catalog and support graphs know about Alex.",
+    graph_ids=["catalog", "support"],
 )
 print(advanced.debate_state)
 
@@ -570,6 +564,13 @@ qwen_llm = QwenBackend(model="<model-id>")
 Provider env vars follow the preset names: `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`,
 `MOONSHOT_API_KEY`, `XAI_API_KEY`, `DASHSCOPE_API_KEY`, and `MARA_API_KEY`.
 
+For the Z.AI global API, use `create_llm_backend(provider="zai")` with
+`ZAI_API_KEY`, or `Seocho(..., llm="zai/glm-5.1")`. The preset defaults to
+`https://api.z.ai/api/paas/v4/`; `model` and `base_url` remain overridable.
+The [provider's HTTP API documentation](https://docs.z.ai/guides/develop/http/introduction)
+describes the endpoint. Embeddings require a separate backend. Preset wiring
+is covered by offline tests; these tests do not establish live API compatibility.
+
 For semantic search, choose an in-memory or persistent vector backend:
 
 ```python
@@ -639,8 +640,8 @@ These metrics are intentionally narrow:
 
 ```bash
 seocho serve
-seocho add "Alex manages the Seoul retail account."
-seocho search "Who manages the Seoul retail account?"
+seocho add "Alex manages the Seoul service desk."
+seocho search "Who manages the Seoul service desk?"
 seocho chat "What do you know about Alex?"
 seocho graphs
 seocho stop
@@ -674,7 +675,7 @@ s = Seocho(
     ontology=onto,
     graph_store=store,
     llm=llm,
-    ontology_profile="finance-core",
+    ontology_profile="manufacturing-core",
 )
 
 with s.session("analysis") as sess:
@@ -761,19 +762,27 @@ with s.session("auto") as sess:
 
 ### YAML agent design specs
 
+Both YAML examples use a local graph. Set `NEO4J_URI`, `NEO4J_USER`,
+`NEO4J_PASSWORD` and `OPENAI_API_KEY`. Run from the repository root.
+
 If you want a reviewable agent setup checked into git, declare it in YAML and
 let SEOCHO compile it into `AgentConfig` plus `ontology_profile`.
 
 ```python
-from seocho import Ontology, Seocho
+import os
+from seocho import Seocho
+from seocho.domains import compose_domain
 
-onto = Ontology.from_jsonld("schema.jsonld")
+onto = compose_domain("manufacturing", include=["sosa", "qudt"]).ontology
 
 client = Seocho.from_agent_design(
-    "examples/agent_designs/planning_multi_agent_finance.yaml",
+    "examples/agent_designs/planning_multi_agent_manufacturing.yaml",
     ontology=onto,
+    graph=os.environ["NEO4J_URI"],
+    neo4j_user=os.environ["NEO4J_USER"],
+    neo4j_password=os.environ["NEO4J_PASSWORD"],
     llm="openai/gpt-4o-mini",
-    workspace_id="finance-prod",
+    workspace_id="manufacturing-dev",
 )
 ```
 
@@ -795,15 +804,20 @@ If you want graph-model-aware indexing checked into git, declare it in YAML and
 let SEOCHO materialize the ontology graph model plus local indexing defaults.
 
 ```python
-from seocho import Ontology, Seocho
+import os
+from seocho import Seocho
+from seocho.domains import compose_domain
 
-onto = Ontology.from_jsonld("schema.jsonld")
+onto = compose_domain("manufacturing", include=["sosa", "qudt"]).ontology
 
 client = Seocho.from_indexing_design(
-    "examples/indexing_designs/lpg_finance_provenance.yaml",
+    "examples/indexing_designs/lpg_manufacturing_provenance.yaml",
     ontology=onto,
+    graph=os.environ["NEO4J_URI"],
+    neo4j_user=os.environ["NEO4J_USER"],
+    neo4j_password=os.environ["NEO4J_PASSWORD"],
     llm="openai/gpt-4o-mini",
-    workspace_id="finance-prod",
+    workspace_id="manufacturing-dev",
 )
 ```
 
@@ -825,23 +839,22 @@ directory for starter designs covering:
 
 ## 19. Ontology Merge
 
-Combine two ontologies when integrating new domains:
+Use [selected vocabulary modules](https://github.com/tteon/seocho/blob/main/docs/ONTOLOGY_MODULES.md) to extend a
+starter or a schema you already use. This example checks the source
+of the sensor class and exports the resulting graph definition.
 
 ```python
-finance = Ontology.from_jsonld("finance.jsonld")
-legal = Ontology.from_jsonld("legal.jsonld")
+from seocho.domains import compose_domain
 
-# Union: combine properties from both
-combined = finance.merge(legal)
-# → Company has revenue (finance) + jurisdiction (legal)
-
-# Strict: raise on type conflicts
-combined = finance.merge(legal, strategy="strict")
-
-combined.to_jsonld("combined.jsonld")
+draft = compose_domain("manufacturing", include=["sosa", "qudt"])
+assert draft.origins["node/Sensor"] == "sosa"
+assert draft.origins["relationship/HAS_SENSOR"] == "local"
+draft.ontology.to_jsonld("combined.jsonld")
 ```
 
-Strategies: ``union`` (default), ``left_wins``, ``right_wins``, ``strict``.
+For an existing native ontology, use `compose_domain(ontology, extensions={"site": site})`.
+Conflicting definitions stop composition. `Ontology.merge` remains available
+with the `union`, `left_wins`, `right_wins` and `strict` strategies.
 
 ## 20. Where Ontology And Runtime Files Live
 

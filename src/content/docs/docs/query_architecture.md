@@ -3,7 +3,7 @@ title: Query Architecture
 description: How SEOCHO turns user questions into graph evidence and supported answers.
 source_repo: tteon/seocho
 source_path: docs/QUERY_ARCHITECTURE.md
-source_commit: c28cbb0f54f42cc7e700466aa1afac4c9d169e25
+source_commit: b73ea84765a315e6058fc99a4581870f96af19c1
 ---
 
 > *Source mirrored from `seocho/docs/QUERY_ARCHITECTURE.md`*
@@ -25,6 +25,91 @@ The query plane owns four decisions:
 | answer | what can be said with the evidence? | semantic answer contracts |
 
 The query layer should produce evidence, not just a fluent answer.
+
+## Text2Cypher in the local SDK
+
+`Seocho.local(...).ask()` defaults to `engine="deterministic"`. The
+planner uses a model to extract intent and a Cypher builder to assemble a
+query. The name describes the builder. Model calls can still occur.
+
+Choose `engine="structured"` for the local schema-guided generator. In
+the [Quickstart](/docs/quickstart/) SDK example, run this inside the
+`try` block after adding the note.
+
+```python
+result = client.ask_response(
+    "Who is the CEO of Acme Corp?", database="neo4j", engine="structured"
+)
+metadata = client.last_query_metadata
+trace = metadata.get("structured") or {}
+print(result.response)
+print(metadata.get("answer_source"), trace.get("schema_source"))
+print(trace.get("repair_attempts"), trace.get("row_count"))
+print(metadata.get("cypher"))
+```
+
+Use a dedicated client for this sequential diagnostic. The last query
+can change between requests on a shared client. Review generated query
+text locally before including it in any log. The HTTP client has separate
+chat and semantic routes. It does not forward this local engine selector.
+With `SEOCHO_SEMANTIC_LAYER=1` and a configured observation vocabulary,
+the local SDK can answer an exact metric lookup or ask for a period first.
+See [Observation manifests](#observation-manifests) for setup.
+
+A possible read for the sample relationship is shown below. The binding
+for `$company` is `Acme Corp`. The runtime supplies the workspace and row cap.
+
+```cypher
+MATCH (p:Person {_workspace_id: $workspace_id})-[:CEO_OF]->
+      (c:Company {_workspace_id: $workspace_id, name: $company})
+RETURN p.name AS ceo
+LIMIT $limit
+```
+
+1. `StructuredQueryOrchestrator` uses a pinned schema and policy when a
+   matching snapshot is available. Otherwise it reads graph labels and
+   relationship types and derives policy from the active ontology.
+2. `generate_grounded_cypher` requests a read query and value parameters.
+   The runtime controls `workspace_id` and `limit`. Name resolution
+   applies to recognized entity-name bindings. Business filters such as
+   currencies and statuses retain their values.
+3. `validate_text2cypher_fallback` checks the generated query against its
+   policy. The local structured engine allows one retry with violation
+   feedback by default. Its budget is separate from the public
+   `repair_budget` argument for the default pipeline. This retry handles a
+   validation rejection, not arbitrary database exceptions.
+4. The governed store checks workspace binding before execution. A valid
+   query can still select the wrong relationship or direction. Check the
+   evidence against the source.
+
+Branch on `answer_source` instead of parsing the English text. For example,
+a zero count is a result row. An empty read alone cannot establish that a
+relationship does not exist.
+
+| Local `answer_source` | What occurred | Next check |
+|---|---|---|
+| `structured_guardrail_rejected` | Validation exhausted its retries. No generated read or answer synthesis ran. | Inspect the declared identifiers and scope. |
+| `structured_no_evidence` | The read returned no rows. Synthesis was skipped. | Check the source, filters and direction. |
+| `structured` | The read returned rows, possibly an aggregate of zero. | Verify the result and its support before reuse. |
+
+See [engine selection](https://github.com/tteon/seocho/blob/main/docs/decisions/ADR-0205-structured-engine-axis.md),
+[grounded generation](https://github.com/tteon/seocho/blob/main/docs/decisions/ADR-0208-grounded-text2cypher.md) and
+[repair](https://github.com/tteon/seocho/blob/main/docs/decisions/ADR-0209-text2cypher-repair-loop.md).
+
+## Answer preferences
+
+The default local engine passes [`query_context`](https://github.com/tteon/seocho/blob/main/docs/SDK_CONTRACT.md#query-context-for-local-answers)
+to the model only in the final user message of an existing `answer_synthesis`
+call. The planner, Cypher builder, graph reads, repair and fallback
+decisions use the original question. A reader's role cannot select a
+manifest, grant access or fill a missing fact.
+
+Exact observations, clarifications and computed answers return directly.
+If observation lookup falls through to the normal pipeline, the usual
+synthesis rules apply. The SDK skips preferences when a terse output
+directive is active, the drift policy marks the result as blocked, or
+neither graph values nor vector or chunk text provide any content.
+See [ADR-0224](https://github.com/tteon/seocho/blob/main/docs/decisions/ADR-0224-query-context-synthesis-only.md).
 
 ## End-To-End Data Flow
 
@@ -190,3 +275,60 @@ Performance or production claims require live runs against named services and
 recorded environment details. Mocks are useful for contract tests, not for
 scalability claims.
 
+
+## Observation manifests
+
+Suppose a library tracks how many books each branch lent per year.
+For a **local** client, set `SEOCHO_SEMANTIC_LAYER=1` and pass a manifest
+for the branch identifiers and metric names in your graph.
+
+```python
+from seocho import Seocho
+from seocho.query.arbiter import OntologyManifest
+from seocho.semantic_layer import ConceptRegistry, ExactEntityResolver, MetricConcept
+
+library = OntologyManifest(
+    "library",
+    ConceptRegistry((MetricConcept("loans", "Loans", ("books lent",), "count"),)),
+    ExactEntityResolver({"North": "site:001"}),
+)
+client = Seocho(
+    ontology=ontology, graph_store=store, llm=llm, workspace_id="w",
+    observation_manifests=[library],
+)
+try:
+    print(client.ask("How many loans did North record in 2024?"))
+finally:
+    client.close()
+```
+
+This example assumes an existing local ontology, store and model. Load
+the facts in advance. The domain reader expects this graph layout.
+
+| Record | Required properties for the example |
+|---|---|
+| `e:Entity` | `entity_key="site:001"` |
+| `(e)-[r:HAS_OBSERVATION]->(o)` | the stated direction |
+| `o:Observation` | `concept_id="loans"`, `period_key="calendar:2024:FY"`, `value_num=123`, `unit="loans"` |
+
+Set `_workspace_id="w"` and `ontology_id="library"` on **all three**
+records. A nonempty `_superseded_by` excludes that record. The expected
+answer for these slots is `123 loans (calendar:2024:FY)`. Entity aliases
+are case sensitive. Metric aliases ignore case and repeated whitespace.
+Unqualified years and quarters use calendar time. Supply `FY2024` or
+`fiscal Q3 2024` for fiscal time.
+
+The model extracts slots. A single resolved observation supplies the
+number and unit. Tied manifests, ambiguous aliases, duplicate rows and
+aggregation requests yield no structured answer. The SDK can still run its
+normal retrieval pipeline on fallback. Check `client.last_query_metadata`
+for `answer_source="observation"`. Missing periods can prompt clarification.
+GraphCoT and database-specific ontology overrides bypass this optional lane.
+
+**Migration.** Enabling the flag alone no longer loads the finance vocabulary.
+Use `ontology_profile="finance"` or `"fibo"` with the flag for the built-in
+CIK reader and dual writer. Explicit manifests take precedence on reads.
+The reserved manifest ID `finance` selects the legacy Company and CIK layout.
+Direct callers of `semantic_answer` should pass manifests or supply both
+`registry=default_registry()` and `resolver=default_resolver()` for that layout.
+The custom manifest reader does not create or migrate records.
